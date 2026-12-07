@@ -646,8 +646,15 @@
   }
 
   function ustBilgiCiz() {
-    var kopuk = hataSayisi >= 3 || (Date.now() - sonDegisim) > 75000;
-    $("uyariBandi").style.display = kopuk ? "block" : "none";
+    // İki ayrı durum: telefonun/tabletin sunucuya ulaşamaması ve santraldeki cihazın susması
+    var sunucuYok = hataSayisi >= 3;
+    var kodlar = Object.keys(santralHam);
+    var cihazKapali = kodlar.length > 0 && kodlar.every(function (k) { return santralHam[k].cevrim === false; });
+    var cihazSessiz = !sunucuYok && (cihazKapali || (Date.now() - sonDegisim) > 75000);
+    var band = $("uyariBandi");
+    if (sunucuYok) band.textContent = "Sunucuya ulaşılamıyor. Telefonun/tabletin internet bağlantısını kontrol edin.";
+    else if (cihazSessiz) band.textContent = "Santraldeki izleme cihazından veri gelmiyor. Elektrik veya internet kesik olabilir.";
+    band.style.display = (sunucuYok || cihazSessiz) ? "block" : "none";
     if (!veri || !veri.hazir) return;
 
     if (veri.baslik) $("baslik").textContent = veri.baslik;
