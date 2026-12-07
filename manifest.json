@@ -1,0 +1,16 @@
+{
+  "name": "Oksijen Santrali İzleme",
+  "short_name": "Oksijen İzleme",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#1b2b3d",
+  "theme_color": "#035891",
+  "lang": "tr",
+  "icons": [
+    { "src": "ikon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "ikon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

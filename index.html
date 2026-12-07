@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#035891">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="ikon-192.png">
+<link rel="apple-touch-icon" href="ikon-192.png">
+<!-- iPhone / iPad: "Ana Ekrana Ekle" ile tam ekran uygulama gibi açılsın -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Santral İzleme">
+<title>Oksijen Santrali İzleme</title>
+<style>
+  :root {
+    --zemin: #1b2b3d;
+    --kart: #22364c;
+    --kart2: #2a4360;
+    --baslik: #035891;
+    --yazi: #eef3f8;
+    --soluk: #9fb3c8;
+    --yesil: #3ddc84;
+    --kirmizi: #ff4d4f;
+    --sari: #ffc53d;
+    --gri: #8a99a8;
+  }
+  * { box-sizing: border-box; }
+  /* Sadece izleme ekranı: yazılara uzun basınca seçim / "Google'da ara" / kopyala menüsü çıkmasın */
+  html, body, * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  img { -webkit-user-drag: none; pointer-events: none; }
+  html, body { margin: 0; background: var(--zemin); color: var(--yazi);
+    font-family: "Segoe UI", Roboto, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--baslik);
+    padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left)); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  header h1 { font-size: 18px; margin: 0; flex: 1 1 auto; letter-spacing: .3px; }
+  .bilgi { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .rozet { padding: 4px 10px; border-radius: 999px; font-weight: 600; font-size: 13px;
+    background: rgba(255,255,255,.15); white-space: nowrap; }
+  .rozet.iyi { background: rgba(61,220,132,.2); color: var(--yesil); }
+  .rozet.kotu { background: rgba(255,77,79,.25); color: #ffb3b4; }
+  .rozet.alarm { background: var(--kirmizi); color: #fff; animation: yanip 1s infinite; }
+  /* ---- Medikar logosu: başlıkta küçük, arka planda silik filigran, altta imza ---- */
+  .logo { flex: 0 0 auto; width: 38px; height: 38px; display: block; margin-right: -6px; }
+  .logo svg, #filigran svg { width: 100%; height: 100%; display: block; }
+  #filigran { position: fixed; z-index: 0; pointer-events: none; left: 50%; top: 55%; transform: translate(-50%, -50%);
+    width: min(80vw, 80vh); height: min(80vw, 80vh); opacity: .17; }
+  header, nav, main, #uyariBandi, footer { position: relative; z-index: 1; }
+  header { position: sticky; z-index: 5; }
+  footer { text-align: center; padding: 18px 10px 26px; color: rgba(255,255,255,.35); font-size: 12px; letter-spacing: .25em; }
+  footer b { color: rgba(224,40,30,.8); letter-spacing: .3em; font-weight: 800; }
+  #uyariBandi { display: none; background: var(--kirmizi); color: #fff; text-align: center;
+    padding: 10px; font-weight: 700; }
+  nav { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px 0; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav button { flex: 0 0 auto; border: 0; border-radius: 10px 10px 0 0; padding: 10px 16px;
+    font-size: 15px; font-weight: 600; background: var(--kart); color: var(--soluk); cursor: pointer; }
+  nav button.secili { background: var(--kart2); color: var(--yazi); }
+  nav button .sayi { margin-left: 6px; background: var(--kirmizi); color: #fff; border-radius: 999px;
+    padding: 0 7px; font-size: 12px; }
+  main { padding: 14px 16px 40px; }
+  /* ---------- PANEL GÖRÜNÜMÜ (ana ekrandaki panellerin aynısı) ---------- */
+  .panelIzgara { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+  @media (max-width: 520px) {
+    .panelIzgara { grid-template-columns: 1fr; gap: 10px; } main { padding: 10px 6px 30px; }
+    header { padding: 8px 10px; gap: 6px 10px; } header h1 { font-size: 15px; }
+    .rozet { font-size: 11px; padding: 3px 8px; }
+    nav { padding: 8px 6px 0; } nav button { font-size: 13px; padding: 8px 12px; }
+  }
+  .panel { position: relative; width: 100%; max-width: 760px; aspect-ratio: 505 / 307; container-type: inline-size;
+    background-color: rgba(27,43,61,.55); background-repeat: no-repeat; background-position: center;
+    background-size: 99% auto; border: 0; border-radius: 6px; }
+  /* Resimdeki beyaz çerçevenin üstüne basılan renkli şerit: normal yeşil, alarmda kırmızı */
+  .cerceve { position: absolute; left: 0.5cqw; width: 99cqw; top: 0.69cqw; height: 59.4cqw; box-sizing: border-box;
+    border: 1cqw solid #2ecc71; pointer-events: none; z-index: 1; }
+  .cerceve.likit { top: 1.05cqw; height: 59.5cqw; }
+  .cerceve.alarm { border-color: #ff3b3b; animation: cerceveNefes 2.4s ease-in-out infinite; }
+  @keyframes cerceveNefes { 0%, 100% { box-shadow: 0 0 6px rgba(255,59,59,.45), inset 0 0 6px rgba(255,59,59,.35); }
+    50% { box-shadow: 0 0 26px 4px rgba(255,59,59,.75), inset 0 0 18px rgba(255,59,59,.55); } }
+  .panelKap { position: relative; }
+  .alarmRozeti { position: absolute; top: -10px; right: 14px; z-index: 2; background: linear-gradient(180deg, #ff5252, #d32f2f); color: #fff;
+    font: 800 max(2.2cqw, 11px)/1 system-ui, sans-serif; letter-spacing: .08em; padding: 0.9cqw 1.8cqw; border-radius: 999px;
+    border: 2px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+  .pk { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center;
+    font-family: Arial, Helvetica, sans-serif; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden;
+    font-size: max(1.95cqw, 7px); line-height: 1; }
+  .pk.baslik { font-size: max(2.9cqw, 10px); }
+  .pk.yesil { color: #3ddc84; } .pk.kirmizi { color: #fff; background: #d32f2f; border-radius: 3px; animation: hataNefes 2.4s ease-in-out infinite; } .pk.sari { color: #ffc53d; } .pk.gri { color: #b8c4cf; }
+  .panelUst { position: absolute; inset: 14% 2% 2% 2%; display: flex; align-items: center; justify-content: center;
+    background: rgba(27,43,61,.78); border-radius: 6px; color: var(--sari); font-weight: 700;
+    font-size: max(3cqw, 11px); text-align: center; }
+  .panelUst.bekle { color: var(--gri); }
+  .panelKap { width: 100%; max-width: 760px; container-type: inline-size; cursor: pointer; }
+  .panelUyari { display: flex; flex-wrap: wrap; gap: 1.2cqw; justify-content: center; padding: 1.8cqw 0.5cqw 0.6cqw; }
+  .panelUyari span { display: inline-flex; align-items: center; gap: 1cqw; color: #fff; font-weight: 800;
+    font-size: max(3.1cqw, 13px); letter-spacing: .03em; text-transform: uppercase; padding: 1.1cqw 2.4cqw 1.1cqw 1.8cqw; border-radius: 999px;
+    background: linear-gradient(180deg, #ff5252, #c62828); border: 1px solid rgba(255,255,255,.35);
+    animation: hataNefes 2.4s ease-in-out infinite; }
+  .panelUyari span::before { content: ""; flex: 0 0 auto; width: 0.7em; height: 0.7em; border-radius: 50%;
+    background: #fff; animation: noktaBeyaz 2.4s ease-in-out infinite; }
+  .panelUyari span.uyari { color: #2a1d00; background: linear-gradient(180deg, #ffc940, #f0a500); border-color: rgba(255,255,255,.4);
+    animation: none; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
+  .panelUyari span.uyari::before { background: #2a1d00; animation: none; }
+  @keyframes hataNefes { 0%, 100% { box-shadow: 0 3px 10px rgba(0,0,0,.35), 0 0 0 0 rgba(255,77,79,.0); }
+    50% { box-shadow: 0 3px 10px rgba(0,0,0,.35), 0 0 22px 3px rgba(255,77,79,.7); } }
+  @keyframes noktaBeyaz { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,.7); } 50% { box-shadow: 0 0 0 0.4em rgba(255,255,255,0); } }
+  @keyframes nokta { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,77,79,.6); } 50% { box-shadow: 0 0 0 0.45em rgba(255,77,79,0); } }
+  /* ---------- POP-UP (detay) EKRANI ---------- */
+  .panel { cursor: pointer; }
+  #popupArka { display: none; position: fixed; inset: 0; z-index: 20; background: rgba(5,12,20,.82);
+    align-items: center; justify-content: center; padding: 8px; }
+  #popupArka.acik { display: flex; flex-direction: column; }
+  #popupArka { --seritH: 0px; }
+  #popupArka.serit { --seritH: 50px; }
+  #popup { position: relative; width: min(100%, calc((100vh - 16px - var(--seritH)) * 1102 / 698)); aspect-ratio: 1102 / 698;
+    container-type: inline-size; background-size: 100% 100%; background-repeat: no-repeat;
+    box-shadow: 0 6px 30px rgba(0,0,0,.6); border-radius: 4px; overflow: hidden; }
+  #popupKapat { position: absolute; right: 0.8cqw; top: 0.8cqw; width: 4.5cqw; height: 4.5cqw; min-width: 30px; min-height: 30px;
+    border: 0; border-radius: 6px; background: #035891; color: #fff; font-size: max(2.6cqw, 16px); cursor: pointer; z-index: 2; }
+  .pp { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center;
+    font-family: Arial, Helvetica, sans-serif; font-weight: 700; color: #fff; line-height: 1.1; overflow: hidden; }
+  .pp.sol { justify-content: flex-start; text-align: left; }
+  .pp.alarm { background: #e00; padding: 0 .3cqw; white-space: normal; }
+  .pp.ad { background: rgba(77,133,170,1); justify-content: flex-start; padding-left: .4cqw; white-space: nowrap; }
+  .ppr { position: absolute; object-fit: contain; }
+  .ppr.ust { object-position: left top; }
+  /* Birden fazla santralde alarm: tek pop-up, alt köşelerde oklar + altta sayaç (pop-up'lar üst üste binmez) */
+  #popupArka.alarmda #popup { box-shadow: 0 0 0 3px #d83a3a, 0 0 28px rgba(255,60,60,.45); }
+  /* Açık santral normalse (alarm başka santralde): kırmızı yok, mavi oklar, bilgi şeridi */
+  #popupArka.normal .alarmOk { background: rgba(3,88,145,.95); }
+  #alarmSayac.bilgi { background: linear-gradient(180deg, #1f3a55, #152a40); border: 1px solid rgba(255,255,255,.18); padding: 0; gap: 0; overflow: hidden; }
+  #alarmSayac.bilgi .durumOk { padding: 8px 14px; color: #7ee2a0; display: inline-flex; align-items: center; gap: 6px; }
+  #alarmSayac.bilgi button { border: 0; padding: 8px 14px; background: linear-gradient(180deg, #d83a3a, #b51f1f); color: #fff;
+    font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .alarmOk { display: none; position: absolute; bottom: 1.2cqw; z-index: 3; width: max(5.5cqw, 40px); height: max(5.5cqw, 40px);
+    border-radius: 50%; border: 2px solid #fff; background: rgba(216,58,58,.92); color: #fff; font-size: max(3cqw, 22px); line-height: 1;
+    cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  .alarmOk.sol { left: 1.2cqw; } .alarmOk.sag { right: 1.2cqw; }
+  #popupArka.serit .alarmOk { display: block; }
+  #alarmSayac { display: none; margin-top: 10px; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 999px;
+    background: linear-gradient(180deg, #d83a3a, #b51f1f); color: #fff; font: 700 14px/1 system-ui, sans-serif; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+  #popupArka.serit #alarmSayac { display: inline-flex; }
+  #alarmSayac .noktalar { display: inline-flex; gap: 6px; }
+  #alarmSayac .noktalar i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.4); cursor: pointer; }
+  #alarmSayac .noktalar i.secili { background: #fff; }
+  #alarmSayac .noktalar i.yeni { animation: nokta 2s ease-in-out infinite; background: #ffd0d0; }
+  @media (max-width: 700px), (max-height: 500px) {
+    #popupArka.serit { --seritH: 40px; }
+    #alarmSayac { margin-top: 5px; padding: 5px 12px; font-size: 11.5px; }
+  }
+  #popupIpucu { display: none; color: #cfe0ee; font-size: 13px; text-align: center; margin-top: 8px; }
+  @media (orientation: portrait) and (max-width: 700px) { #popupIpucu { display: block; } #popupArka { flex-direction: column; } }
+  .bos { color: var(--soluk); text-align: center; padding: 40px 10px; font-size: 16px; }
+  table { width: 100%; border-collapse: collapse; background: var(--kart); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,.06); }
+  th { background: var(--kart2); color: var(--soluk); font-weight: 600; }
+  .tabloKap { overflow-x: auto; }
+  @keyframes yanip { 50% { opacity: .45; } }
+  @keyframes nabiz { 0% { box-shadow: 0 0 0 0 rgba(255,77,79,.55); } 70% { box-shadow: 0 0 0 10px rgba(255,77,79,0); } 100% { box-shadow: 0 0 0 0 rgba(255,77,79,0); } }
+  /* ---- TEK SANTRAL: sekme yok, panel ortada ve büyük ---- */
+  nav { display: none !important; }
+  main { padding-top: 22px; }
+  .panelIzgara { grid-template-columns: 1fr !important; max-width: 900px; margin: 0 auto; }
+  .panelKap, .panel { max-width: 900px; }
+</style>
+</head>
+<body>
+<div id="filigran"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M32.7 66.8A24.5 24.5 0 1 1 67.3 66.8" fill="none" stroke="#e0281e" stroke-width="11"/><path d="M42 80V49.5A8 8 0 0 1 58 49.5V80" fill="none" stroke="#e0281e" stroke-width="7"/></svg></div>
+<header>
+  <span class="logo"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M32.7 66.8A24.5 24.5 0 1 1 67.3 66.8" fill="none" stroke="#e0281e" stroke-width="11"/><path d="M42 80V49.5A8 8 0 0 1 58 49.5V80" fill="none" stroke="#e0281e" stroke-width="7"/></svg></span>
+  <h1 id="baslik">OKSİJEN SANTRALİ İZLEME</h1>
+  <div class="bilgi">
+    <span id="alarmRozet" class="rozet iyi">Alarm yok</span>
+    <span id="comRozet" class="rozet">Bağlanıyor…</span>
+    
+    <span id="zaman" class="rozet">--:--:--</span>
+  </div>
+</header>
+<div id="uyariBandi">Sunucuya ulaşılamıyor, ekrandaki değerler güncel değil.</div>
+<nav id="sekmeler"></nav>
+<main id="icerik"><div class="bos">Veriler yükleniyor…</div></main>
+<footer><b>MEDİKAR</b></footer>
+<div id="popupArka"><div id="popup"></div><div id="alarmSayac"></div><div id="popupIpucu">Daha büyük görmek için telefonu yan çevirin</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<script src="ayarlar.js"></script>
+<script>
+(function () {
+  "use strict";
+  var veri = null;
+  var seciliSekme = null;
+  var sonSayac = -1, sonDegisim = Date.now(), hataSayisi = 0;
+  var gecmis = null, gecmisZamani = 0;
+  var sayfaSurumu = null;
+
+  try { seciliSekme = localStorage.getItem("sekme"); } catch (e) {}
+
+
+  function $(id) { return document.getElementById(id); }
+  // ===================== DİL (programdaki dil: 0 TR, 1 EN, 2 DE) =====================
+  var DIL = {
+    "Aktif Alarmlar": ["Active Alarms", "Aktive Alarme"],
+    "Alarm Geçmişi": ["Alarm History", "Alarmverlauf"],
+    "Alarm yok": ["No alarm", "Kein Alarm"],
+    " santralde alarm": [" plant(s) in alarm", " Anlage(n) im Alarm"],
+    "COM bağlı": ["COM connected", "COM verbunden"],
+    "COM bağlantısı yok": ["No COM connection", "Keine COM-Verbindung"],
+    "Tur": ["Cycle", "Zyklus"],
+    "sn": ["s", "s"],
+    "Veri bekleniyor…": ["Waiting for data…", "Warte auf Daten…"],
+    "Santralden veri alınamıyor": ["No data from plant", "Keine Daten von der Anlage"],
+    "Otomasyon bilgisayarına ulaşılamıyor, ekrandaki değerler güncel değil.": ["Automation computer unreachable, values are not up to date.", "Automationsrechner nicht erreichbar, Werte sind nicht aktuell."],
+    "Alarm geçmişi yükleniyor…": ["Loading alarm history…", "Alarmverlauf wird geladen…"],
+    "Kayıtlı alarm yok.": ["No recorded alarms.", "Keine gespeicherten Alarme."],
+    "Otomasyon programı veri hazırlıyor…": ["Automation program is preparing data…", "Automationsprogramm bereitet Daten vor…"],
+    "Şu anda aktif alarm yok.": ["No active alarms.", "Keine aktiven Alarme."],
+    "Bu sayfada santral yok.": ["No plants on this page.", "Keine Anlagen auf dieser Seite."],
+    "Tarih": ["Date", "Datum"], "Saat": ["Time", "Uhrzeit"], "Santral": ["Plant", "Anlage"], "Alarm": ["Alarm", "Alarm"],
+    "Daha büyük görmek için telefonu yan çevirin": ["Rotate the phone for a larger view", "Telefon drehen für größere Ansicht"],
+    "Santral İzleme": ["Plant Monitoring", "Anlagenüberwachung"],
+    "Kapat": ["Close", "Schließen"],
+    "santralde alarm": ["plants in alarm", "Anlagen im Alarm"],
+    "Bu santral normal": ["This plant is OK", "Diese Anlage ist OK"],
+    // pop-up (ana programdaki createPopUp metinleri)
+    "DURUYOR": ["CUT OUT", "AUSSCHALTEN"], "ÇALIŞIYOR": ["CUT IN", "EINSCHALTEN"],
+    "ARIZA": ["DEFECTIVE", "STÖRUNG"], "PASİF": ["PASSIVE", "PASSIV"],
+    "KONTAKTÖR": ["CONTACTOR", "SCHÜTZ"], "TERMİK": ["THERMIC", "THERMIK"],
+    "AKTİF": ["IN DUTY", "İn Betrieb"],
+    "TÜPLERİ DEĞİŞTİR": ["CHANGE CYLINDERS", "Gasflaschen Wechseln"],
+    "DÜŞÜK RESERV": ["RESERVE LOW", "Geringer Reservestand"],
+    "TÜPLERİ ACİL DEĞİŞTİR": ["CHANGE CYLINDER IMMEDIATELY", "Sofort Gasflaschen"],
+    "SİLİNDİRLERİ ACİL DEĞİŞTİR": ["CHANGE CYLINDER IMMEDIATELY", "Sofort Gasflaschen Wechseln"],
+    "SİSTEM HATASI": ["PLANT FAULT", "BETRİEBSSTÖRUNG"],
+    "YÜKSEK BASINÇ": ["HIGH PRESSURE", "HOCHDRUCK"],
+    "BASINÇ HATASI": ["PRESSURE FAULT", "DRUCKSTÖRUNG"],
+    "DÜŞÜK BASINÇ": ["LOW PRESSURE", "NİEDERDRUCK"],
+    "ACİL DURUM UYARISI": ["PLANT EMERGENCY", "NOTFALL İM SYSTEM"],
+    "HAT BASINÇ HATASI": ["LINE PRESSURE FAULT", "LEİTUNGSDRUCKFEHLER"],
+    "FİLTRE HATASI": ["FILTER FAULT", "FİLTER WECHSELN"],
+    "DEWPOİNT HATASI": ["DEWPOINT FAULT", "DRUCKTAUPUNKT"],
+    "DÜŞÜK LİKİT SEVİYESİ": ["LOW LIQUID LEVEL", "NIEDRIGER FLÜSSIGKEITSSTAND"],
+    "HAVA AKIŞI": ["AIR FLOW", "LUFTMENGE"]
+  };
+  var dil = 0;
+  try { dil = parseInt(localStorage.getItem("dil") || "0", 10) || 0; } catch (e) {}
+  function T(s) { var k = DIL[s]; return (dil > 0 && k) ? k[dil - 1] : s; }
+  function sabitMetinler() {
+    document.documentElement.lang = ["tr", "en", "de"][dil];
+    $("uyariBandi").textContent = T("Sunucuya ulaşılamıyor, ekrandaki değerler güncel değil.");
+    $("popupIpucu").textContent = T("Daha büyük görmek için telefonu yan çevirin");
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function aktifAlarmlar() {
+    if (!veri || !veri.santraller) return [];
+    return veri.santraller.filter(function (s) { return s.alarm; });
+  }
+
+  function sekmeSec(k) {
+    seciliSekme = k;
+    try { localStorage.setItem("sekme", k); } catch (e) {}
+    ciz();
+    if (k === "gecmis") gecmisYukle(true);
+  }
+
+  function sekmeleriCiz() { seciliSekme = "s1"; }
+  function sekmeleriCizEski() {
+    var sekmeler = [];
+    var sayfalar = (veri && veri.sayfalar && veri.sayfalar.length) ? veri.sayfalar : ["Santraller"];
+    sayfalar.forEach(function (ad, i) { sekmeler.push({ k: "s" + (i + 1), ad: ad }); });
+    sekmeler.push({ k: "alarm", ad: T("Aktif Alarmlar"), sayi: aktifAlarmlar().length });
+    sekmeler.push({ k: "gecmis", ad: T("Alarm Geçmişi") });
+
+    if (!sekmeler.some(function (s) { return s.k === seciliSekme; })) seciliSekme = sekmeler[0].k;
+
+    $("sekmeler").innerHTML = sekmeler.map(function (s) {
+      return '<button data-k="' + s.k + '" class="' + (s.k === seciliSekme ? "secili" : "") + '">' +
+        esc(s.ad) + (s.sayi ? '<span class="sayi">' + s.sayi + "</span>" : "") + "</button>";
+    }).join("");
+  }
+
+  // Ana ekrandaki etiket konumları (MainForm.createPlantCentral, panel 505 x 307, kutu 75 x 23)
+  var PW = 505, PH = 307;
+  function pk(x, y, w, h, metin, renk, sinif) {
+    return '<div class="pk ' + (sinif || "") + " " + (renk || "") + '" style="left:' + (x / PW * 100) + "%;top:" +
+      (y / PH * 100) + "%;width:" + (w / PW * 100) + "%;height:" + (h / PH * 100) + '%">' + esc(metin) + "</div>";
+  }
+  function kutu(x, y, d) { return d ? pk(x, y, 75, 23, d.deger != null ? d.deger : d.durum, d.renk) : ""; }
+
+  function panelCiz(s) {
+    var h = '<div data-s="' + s.id + '-' + s.tip + '" class="panelKap">' + (s.alarm ? '<div class="alarmRozeti">\u26A0\uFE0E ALARM</div>' : "") + '<div class="panel' + (s.alarm ? " alarm" : "") + '" style="background-image:url(\'resim/' +
+      encodeURIComponent(s.resim || "") + '\')">';
+    h += pk(77, 20, 338, 23, s.ad + "  ID:" + s.id, "", "baslik");
+    if (s.haberlesme === "tamam")
+      h += '<div class="cerceve' + (s.alarm ? " alarm" : "") + (/^minilikid/i.test(s.resim || "") ? " likit" : "") + '"></div>';
+
+    if (s.haberlesme !== "tamam") {
+      var bekle = s.haberlesme !== "hata";
+      return h + '<div class="panelUst' + (bekle ? " bekle" : "") + '">' +
+        (bekle ? T("Veri bekleniyor…") : "COM_ERR<br>" + T("Santralden veri alınamıyor")) + "</div></div></div>";
+    }
+
+    var e = s.ekipman || [], sl = s.silindirler || [], o = s.olcumler || [];
+    var saat = function (x) { return x ? { deger: x.saat, renk: "" } : null; };
+    switch (s.tip) {
+      case 1: // OKSİJEN: üstte grup durumu, altta tüp basıncı, en altta hat basıncı
+        h += kutu(113, 108, e[0]) + kutu(361, 108, e[1]) + kutu(113, 176, o[0]) + kutu(361, 176, o[1]) + kutu(239, 259, o[2]);
+        break;
+      case 2: // VAKUM
+        [156, 192, 226, 260].forEach(function (y, k) { h += kutu(73, y, e[k]) + kutu(163, y, saat(e[k])); });
+        h += kutu(382, 112, o[0]) + kutu(382, 224, o[1]);
+        break;
+      case 3: // HAVA
+        [61, 96, 131, 165].forEach(function (y, k) { h += kutu(143, y, e[k]) + kutu(226, y, saat(e[k])) + kutu(415, y, sl[k]); });
+        h += kutu(104, 251, o[0]) + kutu(244, 251, o[1]) + kutu(386, 251, o[2]);
+        break;
+      case 4: // LİKİT
+        h += kutu(285, 160, o[0]);
+        break;
+      case 5: // AGSS
+        h += kutu(352, 90, e[0]) + kutu(352, 148, e[1]) + kutu(215, 252, o[0]);
+        break;
+    }
+
+    h += "</div>";
+    // Hata/uyarı yazıları panelin altında ayrı bir şeritte: panel üzerindeki değerleri kapatmaz.
+    var u = (s.uyarilar || []);
+    if (u.length) {
+      h += '<div class="panelUyari">' + u.map(function (x) {
+        return '<span class="' + esc(x.seviye) + '">' + esc(x.ad) + "</span>"; }).join("") + "</div>";
+    }
+    return h + "</div>";
+  }
+
+  // ===================== POP-UP =====================
+  // Ana programdaki pop-up formu (1102 x 698) ve kontrol konumları (MainForm.createPopUp)
+  var QW = 1102, QH = 698;
+  var acikSantral = null;   // "id-tip"
+  var sonPopupArka = "", sonPopupIcerik = "";
+  function pt(p) { return "max(" + (p * 1.333 / QW * 100).toFixed(3) + "cqw, " + Math.max(6, p * 0.55).toFixed(1) + "px)"; }
+  function pp(x, y, w, h, metin, stil, sinif) {
+    return '<div class="pp ' + (sinif || "") + '" style="left:' + (x / QW * 100) + "%;top:" + (y / QH * 100) + "%;width:" +
+      (w / QW * 100) + "%;height:" + (h / QH * 100) + "%;" + (stil || "") + '">' + metin + "</div>";
+  }
+  function yazi(x, y, w, h, metin, boyut, renk, sinif) {
+    return pp(x, y, w, h, esc(T(metin)), "font-size:" + pt(boyut) + ";color:" + (renk || "#fff"), sinif);
+  }
+  function alarmEtiket(x, y, w, h, metin, aktif) {
+    if (!aktif) return "";
+    var m = T(metin), enUzun = 0;
+    m.split(" ").forEach(function (k) { enUzun = Math.max(enUzun, k.length); });
+    // Uzun yazılar (özellikle Almanca) kutuya sığsın: en uzun kelimeye göre yazıyı küçült, gerekirse alt satıra geç
+    var boyut = Math.min(14.25, (w - 14) / (enUzun * 0.72) * 0.75);
+    return pp(x, y, w, h, esc(m), "font-size:" + pt(boyut), "alarm");
+  }
+  function resim(x, y, w, h, ad, sinif) {
+    return '<img class="ppr ' + (sinif || "") + '" src="resim/' + encodeURIComponent(ad) + '" style="left:' + (x / QW * 100) +
+      "%;top:" + (y / QH * 100) + "%;width:" + (w / QW * 100) + "%;height:" + (h / QH * 100) + '%">';
+  }
+  var YESIL = "#00c000", SARI = "#ffff00", KIRMIZI = "#ff2020";
+  var POMPA_YAZI = ["DURUYOR", "ÇALIŞIYOR", "ARIZA", "PASİF"];   // yazi() içinde T() ile çevrilir
+
+  function o2Banka(acil, degis, rezerv, aktif) {
+    if (acil) return "ChangeImmediately.png";
+    if (degis) return "ChangeCylinder.png";
+    if (rezerv) return aktif ? "ReserveLow.gif" : "ReserveLow.png";
+    return aktif ? "InDuty.gif" : "BankFull.png";
+  }
+  function kurutucu(no, durum, grup) {   // no: 0..3
+    var aktifGrup = (grup === 1 && no < 2) || (grup === 2 && no >= 2);
+    if (durum === 2) return "DryerFault.png";
+    if (durum === 3) return "nemli.png";
+    if (aktifGrup) return durum === 1 ? "kurutucuGifMavi.gif" : "kurutucuGifKirmizi.gif";
+    return "DryerPassive.png";
+  }
+  function agssPompa(f) {   // f: [cutIn, passiveBit, cutOut, kontaktor, termik]
+    var r = "Pump_agss.png", y = "";
+    if (f[0]) { r = "Pump_agss.gif"; y = "ÇALIŞIYOR"; }
+    if (!f[1]) { r = "PassivePump_agss.png"; y = "PASİF"; }
+    if (f[2]) { r = "Pump_agss.png"; y = "DURUYOR"; }
+    if (f[3]) { r = "FaultPump_agss.png"; y = "KONTAKTÖR"; }
+    if (f[4]) { r = "FaultPump_agss.png"; y = "TERMİK"; }
+    return { r: r, y: y };
+  }
+  function sev(raw) {
+    if (raw === 10000) return 100; if (raw >= 8000) return 90; if (raw >= 6000) return 70; if (raw >= 4000) return 50;
+    if (raw > 3000) return 40; if (raw >= 1500) return 30; if (raw === 0) return 0; return 10;
+  }
+
+  function popupCiz(s) {
+    var d = s.detay || {}, o = s.olcumler || [], n = s.pompaSayisi || 2, arka = "", h = "";
+    var deg = function (k) { return o[k] ? o[k].deger : ""; };
+
+    switch (s.tip) {
+      case 1:
+        arka = d.lAriza && d.rAriza ? "PopUpOxygenLeftAndRightFault.jpg" : d.lAriza ? "PopUpOxygenLeftFault.jpg" :
+               d.rAriza ? "PopUpOxygenRightFault.jpg" : "PopUpOxygenNormal.jpg";
+        if (s.detay) {
+          h += resim(215, 304, 85, 361, o2Banka(d.lAcil, d.lDegis, d.lRezerv, d.lAktif), "ust");
+          h += resim(577, 304, 85, 361, o2Banka(d.rAcil, d.rDegis, d.rRezerv, d.rAktif), "ust");
+          h += yazi(208, 246, 100, 47, deg(0), 14.25) + yazi(570, 249, 100, 47, deg(1), 14.25) + yazi(662, 128, 169, 56, deg(2), 14.25);
+          h += yazi(96, 342, 100, 37, "AKTİF", 11.25, d.lAktif ? YESIL : "#fff") + yazi(676, 342, 100, 37, "AKTİF", 11.25, d.rAktif ? YESIL : "#fff");
+          h += yazi(97, 396, 100, 37, "TÜPLERİ DEĞİŞTİR", 11.25, d.lDegis ? SARI : "#fff") + yazi(677, 396, 100, 37, "TÜPLERİ DEĞİŞTİR", 11.25, d.rDegis ? SARI : "#fff");
+          h += yazi(95, 451, 100, 37, "DÜŞÜK RESERV", 11.25, d.lRezerv ? SARI : "#fff") + yazi(675, 451, 100, 37, "DÜŞÜK RESERV", 11.25, d.rRezerv ? SARI : "#fff");
+          h += yazi(88, 504, 120, 40, "TÜPLERİ ACİL DEĞİŞTİR", 9, d.lAcil ? KIRMIZI : "#fff") + yazi(667, 504, 120, 40, "TÜPLERİ ACİL DEĞİŞTİR", 9, d.rAcil ? KIRMIZI : "#fff");
+          h += alarmEtiket(878, 292, 177, 62, "SİSTEM HATASI", d.lAriza || d.rAriza) + alarmEtiket(878, 372, 177, 62, "YÜKSEK BASINÇ", d.yuksek);
+          h += alarmEtiket(878, 452, 177, 62, "BASINÇ HATASI", d.basincHata) + alarmEtiket(878, 531, 177, 62, "DÜŞÜK BASINÇ", d.dusuk);
+          h += alarmEtiket(340, 100, 200, 100, "SİLİNDİRLERİ ACİL DEĞİŞTİR", d.lAcil || d.rAcil);
+        }
+        break;
+      case 2:
+        arka = "PopupVacuum" + Math.max(2, n) + "Pumps.jpg";
+        if (s.detay) {
+          var vx = [[115, 118], [352, 355], [584, 586], [810, 817]];
+          var vr = ["Pump.png", "Pump.gif", "FaultPump.png", "PassivePump.png"];
+          for (var k = 0; k < n; k++) {
+            h += resim(vx[k][0], 496, 170, 110, vr[d.p[k]] || "Pump.png");
+            h += yazi(vx[k][1], 618, 167, 38, POMPA_YAZI[d.p[k]] || "", 14.25);
+          }
+          h += yazi(36, 215, 110, 55, deg(0), 14.25, "#000") + yazi(606, 162, 182, 55, deg(1), 14.25);
+          h += alarmEtiket(621, 297, 177, 62, "ACİL DURUM UYARISI", d.acil) + alarmEtiket(621, 375, 177, 62, "HAT BASINÇ HATASI", d.hat);
+          h += alarmEtiket(818, 297, 177, 62, "SİSTEM HATASI", d.sistem) + alarmEtiket(818, 375, 177, 62, "FİLTRE HATASI", d.filtre);
+        }
+        break;
+      case 3:
+        arka = "PopUpAir" + Math.max(2, n) + "Comp.jpg";
+        if (s.detay) {
+          var ax = [[151, 128], [354, 331], [556, 536], [758, 740]];
+          var ar = ["Compressor.png", "Compressor.gif", "CompFault.png", "CompPassive.png"];
+          for (var m = 0; m < n; m++) {
+            h += resim(ax[m][0], 505, 90, 115, ar[d.p[m]] || "Compressor.png");
+            h += yazi(ax[m][1], 628, 130, 40, POMPA_YAZI[d.p[m]] || "", 14.25);
+          }
+          [273, 392, 542, 662].forEach(function (x, k) { h += resim(x, 237, 32, 134, kurutucu(k, d.k[k], d.grup), "ust"); });
+          h += yazi(415, 122, 118, 45, deg(2), 14.25) + yazi(653, 122, 118, 45, deg(1), 14.25) + yazi(60, 312, 78, 45, deg(0), 11.25);
+          h += alarmEtiket(873, 238, 177, 62, "DEWPOİNT HATASI", d.dew) + alarmEtiket(873, 312, 177, 62, "ACİL DURUM UYARISI", d.acil);
+          h += alarmEtiket(873, 389, 177, 62, "HAT BASINÇ HATASI", d.hat) + alarmEtiket(873, 464, 177, 62, "SİSTEM HATASI", d.sistem);
+        }
+        break;
+      case 4:
+        arka = "likidNormal.jpg";
+        if (s.detay) {
+          h += resim(194, 160, 600, 426, "yuzde" + sev(d.seviye) + ".png");
+          h += yazi(50, 280, 167, 167, "%" + Math.floor(d.seviye / 100), 36.25);
+          h += alarmEtiket(785, 338, 177, 62, "DÜŞÜK LİKİT SEVİYESİ", d.alarm);
+        }
+        break;
+      case 5:
+        arka = "agss_normal.jpg";
+        if (s.detay) {
+          (d.noktalar || []).forEach(function (nk, k) {
+            var y = k + 1, x = y <= 17 ? 50 : y <= 34 ? 270 : 490, yy = 100 + ((y <= 17 ? y - 1 : y <= 34 ? y - 18 : y - 35) * 35);
+            if (nk.ad) h += pp(x, yy, 167, 30, esc(nk.ad), "font-size:" + pt(11.25) + ";color:" + (nk.a ? "#fff" : "rgb(87,155,193)"), "ad");
+          });
+          var p1 = agssPompa(d.p1), p2 = agssPompa(d.p2);
+          h += resim(713, 420, 170, 110, p1.r) + resim(917, 420, 170, 110, p2.r);
+          h += yazi(716, 551, 167, 38, p1.y, 14.25) + yazi(920, 551, 167, 38, p2.y, 14.25);
+          h += yazi(848, 620, 110, 55, deg(0), 14.25, "#000");
+          h += alarmEtiket(710, 125, 167, 62, "HAVA AKIŞI", d.hava) + alarmEtiket(710, 225, 167, 62, "ACİL DURUM UYARISI", d.acil);
+          h += alarmEtiket(710, 325, 167, 62, "SİSTEM HATASI", d.sistem);
+        }
+        break;
+    }
+
+    var ust = resim(12, 17, 58, 58, "medikar.png") + yazi(116, 39, 600, 19, s.ad + "  ID:" + s.id, 12, "#fff", "sol");
+    if (s.haberlesme !== "tamam")
+      ust += pp(150, 250, 800, 200, s.haberlesme === "hata" ? "COM_ERR<br>" + T("Santralden veri alınamıyor") : T("Veri bekleniyor…"),
+        "font-size:" + pt(24) + ";color:#ffc53d;background:rgba(27,43,61,.8);border-radius:8px");
+    var arkaUrl = "url('resim/" + encodeURIComponent(arka) + "')";
+    var icerik = '<button id="popupKapat" aria-label="Kapat">✕</button>' +
+      '<button class="alarmOk sol" data-yon="-1" aria-label="Önceki">\u2039</button><button class="alarmOk sag" data-yon="1" aria-label="Sonraki">\u203A</button>' + ust + h;
+    // Sadece değişiklik varsa yeniden çiz (hareketli resimler her saniye baştan başlamasın)
+    if (arkaUrl !== sonPopupArka) { $("popup").style.backgroundImage = arkaUrl; sonPopupArka = arkaUrl; }
+    if (icerik !== sonPopupIcerik) { $("popup").innerHTML = icerik; sonPopupIcerik = icerik; }
+  }
+
+  // ---------------- ALARMDA OTOMATİK POP-UP ----------------
+  // Kural: Tek bir pop-up penceresi vardır, pop-up'lar asla üst üste açılmaz.
+  //  - Bir santral alarma girince pop-up kapalıysa o santral açılır.
+  //  - Pop-up zaten açıksa ekran değişmez (okuduğunuz şey kaybolmasın); yeni alarm üstteki şeritte belirir.
+  //  - Alarmdaki santraller üstteki şeritte listelenir, dokunarak aralarında geçilir.
+  //  - Otomatik açılan santralin alarmı biterse sıradaki alarmlı santrale geçer, kalmadıysa kapanır.
+  //  - Kullanıcı kapatırsa, aynı alarmlar için tekrar açılmaz; sadece yeni bir alarm açar.
+  var oncekiAlarmlar = null, yeniAlarmlar = {}, otoAcildi = false;
+  function anahtarOf(s) { return s.id + "-" + s.tip; }
+  function alarmdakiler() { return (veri && veri.santraller || []).filter(function (s) { return s.alarm; }); }
+
+  function alarmOtomatik() {
+    if (!veri || !veri.santraller) return;
+    var simdi = {}, yeni = [];
+    alarmdakiler().forEach(function (s) {
+      var k = anahtarOf(s); simdi[k] = true;
+      if (!oncekiAlarmlar || !oncekiAlarmlar[k]) yeni.push(k);
+    });
+    Object.keys(yeniAlarmlar).forEach(function (k) { if (!simdi[k]) delete yeniAlarmlar[k]; });
+    yeni.forEach(function (k) { yeniAlarmlar[k] = true; });
+    oncekiAlarmlar = simdi;
+
+    if (!acikSantral) {
+      if (yeni.length) { popupAc(yeni[0]); otoAcildi = true; }
+    } else if (otoAcildi && !simdi[acikSantral]) {
+      var kalan = Object.keys(simdi);
+      if (kalan.length) acikSantral = kalan[0], sonPopupArka = "", sonPopupIcerik = "";
+      else popupKapat(true);
+    }
+    if (acikSantral) delete yeniAlarmlar[acikSantral];
+  }
+
+  function seritCiz() {
+    var al = alarmdakiler(), arka = $("popupArka");
+    var goster = !!acikSantral && (al.length > 1 || (al.length === 1 && anahtarOf(al[0]) !== acikSantral));
+    var acikAlarmda = al.some(function (s) { return anahtarOf(s) === acikSantral; });
+    arka.className = acikSantral ? "acik" + (goster ? " serit" : "") + (acikAlarmda ? " alarmda" : " normal") : "";
+    if (!goster) { $("alarmSayac").innerHTML = ""; return; }
+    sayacCiz(al);
+  }
+
+  // Oklar ve alttaki "Alarm 2 / 3" sayacı
+  function sayacListe(al) {
+    var l = al.map(anahtarOf);
+    if (l.indexOf(acikSantral) < 0) l.unshift(acikSantral);
+    return l;
+  }
+  function sayacCiz(al) {
+    var l = sayacListe(al), i = l.indexOf(acikSantral);
+    var sayac = $("alarmSayac");
+    if (!al.some(function (x) { return anahtarOf(x) === acikSantral; })) {
+      // Açık santral sağlam: bunu açıkça söyle, alarm başka santralde
+      var hedef = al.length === 1 ? esc(al[0].ad) + " ID " + al[0].id : al.length + " " + esc(T("santralde alarm"));
+      var hb = '<span class="durumOk">\u2713 ' + esc(T("Bu santral normal")) + "</span>" +
+        '<button data-g="' + anahtarOf(al[0]) + '">\u26A0\uFE0E ' + esc(T("Alarm")) + ": " + hedef + " \u203A</button>";
+      sayac.className = "bilgi";
+      if (sayac.innerHTML !== hb) sayac.innerHTML = hb;
+      return;
+    }
+    sayac.className = "";
+    var h = "<span>\u26A0\uFE0E " + al.length + " " + esc(T("santralde alarm")) + "</span><span class='noktalar'>" +
+      l.map(function (k, j) { return '<i data-g="' + k + '" class="' + (j === i ? "secili" : "") + (yeniAlarmlar[k] ? " yeni" : "") + '"></i>'; }).join("") +
+      "</span><span>" + (i + 1) + " / " + l.length + "</span>";
+    if (sayac.innerHTML !== h) sayac.innerHTML = h;
+  }
+  function alarmGez(yon) {
+    var l = sayacListe(alarmdakiler()), i = l.indexOf(acikSantral);
+    var k = l[(i + yon + l.length) % l.length];
+    var oto = otoAcildi; popupAc(k); otoAcildi = oto;
+  }
+
+  function popupGuncelle() {
+    seritCiz();
+    if (!acikSantral || !veri || !veri.santraller) return;
+    var s = veri.santraller.filter(function (x) { return anahtarOf(x) === acikSantral; })[0];
+    if (s) popupCiz(s);
+  }
+  function popupAc(anahtar) {
+    acikSantral = anahtar;
+    otoAcildi = false;
+    delete yeniAlarmlar[anahtar];
+    sonPopupArka = ""; sonPopupIcerik = "";
+    if (location.hash !== "#detay") history.pushState(null, "", "#detay");
+    popupGuncelle();
+  }
+  function popupKapat(geri) {
+    if (!acikSantral) return;
+    acikSantral = null;
+    otoAcildi = false;
+    $("popupArka").className = "";
+    $("popup").innerHTML = "";
+    sonPopupArka = ""; sonPopupIcerik = "";
+    if (geri && location.hash === "#detay") history.back();
+  }
+  window.addEventListener("popstate", function () { if (location.hash !== "#detay") popupKapat(false); });
+  $("icerik").addEventListener("click", function (e) {
+    var k = e.target.closest("[data-s]");
+    if (k) popupAc(k.getAttribute("data-s"));
+  });
+  $("popupArka").addEventListener("click", function (e) {
+    var y = e.target.closest("[data-yon]");
+    if (y) { alarmGez(parseInt(y.getAttribute("data-yon"), 10)); return; }
+    var g = e.target.closest("[data-g]");
+    if (g) { var oto = otoAcildi; popupAc(g.getAttribute("data-g")); otoAcildi = oto; return; }
+    if (e.target.id === "popupArka" || e.target.id === "popupKapat") popupKapat(true);
+  });
+
+  function gecmisCiz() {
+    if (!gecmis) return '<div class="bos">' + T("Alarm geçmişi yükleniyor…") + "</div>";
+    if (!gecmis.length) return '<div class="bos">' + T("Kayıtlı alarm yok.") + "</div>";
+    var h = '<div class="tabloKap"><table><thead><tr><th>' + T("Tarih") + '</th><th>' + T("Saat") + '</th><th>' + T("Santral") + '</th><th>ID</th><th>' + T("Alarm") + '</th></tr></thead><tbody>';
+    gecmis.forEach(function (a) {
+      h += "<tr><td>" + esc(a.tarih) + "</td><td>" + esc(a.saat) + "</td><td>" + esc(a.santral) +
+           "</td><td>" + esc(a.id) + "</td><td>" + esc(a.alarm) + "</td></tr>";
+    });
+    return h + "</tbody></table></div>";
+  }
+
+  function ciz() {
+    sekmeleriCiz();
+    var icerik = $("icerik");
+
+    if (seciliSekme === "gecmis") { htmlYaz(icerik, gecmisCiz()); return; }
+    if (!veri || !veri.hazir) { htmlYaz(icerik, '<div class="bos">' + "Santral verisi bekleniyor…" + "</div>"); return; }
+
+    var liste;
+    if (seciliSekme === "alarm") {
+      liste = aktifAlarmlar();
+      if (!liste.length) { htmlYaz(icerik, '<div class="bos">' + T("Şu anda aktif alarm yok.") + "</div>"); return; }
+    } else {
+      var no = parseInt(String(seciliSekme).substring(1), 10) || 1;
+      liste = veri.santraller.filter(function (s) { return s.sayfa === no; });
+      if (!liste.length && veri.sayfalar.length <= 1) liste = veri.santraller;
+      if (!liste.length) { htmlYaz(icerik, '<div class="bos">' + T("Bu sayfada santral yok.") + "</div>"); return; }
+    }
+    izgaraGuncelle(icerik, liste);
+  }
+
+  function htmlYaz(el, html) { if (el._h !== html) { el.innerHTML = html; el._h = html; } }
+
+  // Panelleri her saniye baştan çizmek yerine sadece değişen paneli değiştirir.
+  // (Tümü yeniden yazılınca sayfa yüksekliği bir an sıfırlanıyor, iPhone'da sayfa en başa atlıyordu.)
+  function izgaraGuncelle(icerik, liste) {
+    var anahtarlar = liste.map(anahtarOf).join(",");
+    var izgara = icerik.firstElementChild;
+    if (!izgara || izgara.className !== "panelIzgara" || izgara.getAttribute("data-k") !== anahtarlar) {
+      var htmller = liste.map(panelCiz);
+      icerik.innerHTML = '<div class="panelIzgara" data-k="' + anahtarlar + '">' + htmller.join("") + "</div>";
+      icerik._h = null;
+      izgara = icerik.firstElementChild;
+      for (var i = 0; i < izgara.children.length; i++) izgara.children[i]._h = htmller[i];
+      return;
+    }
+    liste.forEach(function (s, i) {
+      var html = panelCiz(s), eski = izgara.children[i];
+      if (!eski || eski._h === html) return;
+      var gecici = document.createElement("div");
+      gecici.innerHTML = html;
+      var yeni = gecici.firstElementChild;
+      yeni._h = html;
+      izgara.replaceChild(yeni, eski);
+    });
+  }
+
+  function ustBilgiCiz() {
+    var kopuk = hataSayisi >= 3 || (Date.now() - sonDegisim) > 75000;
+    $("uyariBandi").style.display = kopuk ? "block" : "none";
+    if (!veri || !veri.hazir) return;
+
+    if (veri.baslik) $("baslik").textContent = veri.baslik;
+    $("zaman").textContent = veri.zaman;
+
+    var com = $("comRozet");
+    com.textContent = veri.comBagli ? "Sunucu bağlı" : "Sunucu bağlantısı yok";
+    com.className = "rozet " + (veri.comBagli ? "iyi" : "kotu");
+
+    var n = aktifAlarmlar().length;
+    var ar = $("alarmRozet");
+    ar.textContent = n ? "ALARM" : T("Alarm yok");
+    ar.className = "rozet " + (n ? "alarm" : "iyi");
+    document.title = (n ? "(" + n + ") ALARM · " : "") + T("Santral İzleme");
+  }
+
+  // ===================== VERİ: MQTT (ESP32 -> HiveMQ -> bu sayfa) =====================
+  // Her santralin ESP32'si şu konulara yazar (hepsi "retained"; değişince hemen, değilse 30 sn'de bir):
+  //   <onek>/<kod>/durum    {"ad","id","k":kart haberleşmesi 1/0,"r":[14 register],"c":coil bitleri,"ts":epoch sn}
+  //   <onek>/<kod>/baglanti "1" çevrimiçi, "0" çevrimdışı (ESP32 koparsa sunucu otomatik yazar)
+  //   <onek>/<kod>/gecmis   [{"t":epoch sn,"a":"alarm metni"}, ...]
+  var AY = window.AYARLAR || {};
+  var ONEK = AY.konuOneki || "medikar/oksijen";
+  var secilen = (new URLSearchParams(location.search).get("santral") || "").trim();
+  var santralHam = {};   // kod -> { d: durum, cevrim: true/false, alis: ms, gecmis: [] }
+  var mqttBagli = false, sonMesaj = 0;
+
+  var BIRIM = ["bar", "kPa", "psi"];
+  function bit(c, n) { return ((c >> n) & 1) === 1; }
+  function iki(n) { return (n < 10 ? "0" : "") + n; }
+  function tarihSaat(sn) {
+    if (!sn) return { tarih: "-", saat: "-" };
+    var t = new Date(sn * 1000);
+    return { tarih: iki(t.getDate()) + "." + iki(t.getMonth() + 1) + "." + t.getFullYear(),
+             saat: iki(t.getHours()) + ":" + iki(t.getMinutes()) + ":" + iki(t.getSeconds()) };
+  }
+
+  function santralOlustur(kod, h) {
+    var d = h.d || {}, r = d.r || [], c = d.c || 0;
+    var guncel = h.cevrim !== false && (Date.now() - h.alis) < 90000;
+    var haberlesme = !h.d ? "bekle" : (guncel && d.k ? "tamam" : "hata");
+    var s = { kod: kod, ad: d.ad || kod, id: d.id != null ? d.id : (r[0] || 0), tip: 1, sayfa: 1,
+              haberlesme: haberlesme, resim: "MiniOxygen_TR.png", olcumler: [], ekipman: [], uyarilar: [] };
+    if (haberlesme !== "tamam") { s.alarm = false; return s; }
+
+    var b = BIRIM[r[5]] || "bar";
+    s.olcumler.push({ ad: "SOL TÜP", deger: r[8] + " " + b, renk: "" });
+    s.olcumler.push({ ad: "SAĞ TÜP", deger: r[9] + " " + b, renk: "" });
+    s.olcumler.push({ ad: "HAT BASINCI", deger: (r[10] / 100).toFixed(2) + " bar", renk: "" });
+    function grup(ad, aktif, degis) {
+      if (degis) return { ad: ad, durum: "DEĞİŞTİR", renk: "kirmizi" };
+      if (aktif) return { ad: ad, durum: "AKTİF", renk: "yesil" };
+      return { ad: ad, durum: "PASİF", renk: "gri" };
+    }
+    s.ekipman.push(grup("Sol Grup", bit(c, 0), bit(c, 4)));
+    s.ekipman.push(grup("Sağ Grup", bit(c, 1), bit(c, 5)));
+
+    var U = [[6, "Sol: Tüpleri Acil Değiştir", "alarm"], [7, "Sağ: Tüpleri Acil Değiştir", "alarm"],
+             [9, "Düşük Basınç", "alarm"], [10, "Yüksek Basınç", "alarm"], [11, "Basınç Hatası", "alarm"],
+             [12, "Sol Grup Sistem Hatası", "alarm"], [13, "Sağ Grup Sistem Hatası", "alarm"],
+             [2, "Sol: Düşük Rezerv", "uyari"], [3, "Sağ: Düşük Rezerv", "uyari"]];
+    U.forEach(function (u) { if (bit(c, u[0])) s.uyarilar.push({ ad: u[1], seviye: u[2] }); });
+    s.alarm = s.uyarilar.some(function (u) { return u.seviye === "alarm"; });
+
+    s.detay = { lAktif: bit(c, 0), rAktif: bit(c, 1), lDegis: bit(c, 4), rDegis: bit(c, 5),
+                lRezerv: bit(c, 2), rRezerv: bit(c, 3), lAcil: bit(c, 6), rAcil: bit(c, 7),
+                lAriza: bit(c, 12), rAriza: bit(c, 13), dusuk: bit(c, 9), yuksek: bit(c, 10), basincHata: bit(c, 11) };
+    return s;
+  }
+
+  function veriOlustur() {
+    var kodlar = Object.keys(santralHam).sort();
+    // Bu sayfa tek santral içindir: çevrimiçi olan ve en son veri gönderen santral gösterilir
+    // (eski/değiştirilmiş santral kodlarından kalan kayıtlar yok sayılır)
+    if (kodlar.length > 1) {
+      kodlar.sort(function (a, b) {
+        var x = santralHam[a], y = santralHam[b];
+        var px = (x.cevrim !== false ? 1e12 : 0) + (x.d && x.d.ts || 0) + x.alis / 1000;
+        var py = (y.cevrim !== false ? 1e12 : 0) + (y.d && y.d.ts || 0) + y.alis / 1000;
+        return py - px;
+      });
+      kodlar = kodlar.slice(0, 1);
+    }
+    var son = 0;
+    kodlar.forEach(function (k) { var d = santralHam[k].d; if (d && d.ts > son) son = d.ts; });
+    veri = { hazir: kodlar.length > 0, baslik: AY.baslik || "OKSİJEN SANTRALİ İZLEME", comBagli: mqttBagli,
+             zaman: son ? (function (x) { return x.tarih + " " + x.saat; })(tarihSaat(son)) : "--:--:--",
+             sayfalar: ["Santraller"], santraller: kodlar.map(function (k) { return santralOlustur(k, santralHam[k]); }) };
+    var g = [];
+    kodlar.forEach(function (k) {
+      var h = santralHam[k];
+      (h.gecmis || []).forEach(function (a) {
+        var ts = tarihSaat(a.t);
+        g.push({ t: a.t, tarih: ts.tarih, saat: ts.saat, santral: (h.d && h.d.ad) || k, id: h.d ? h.d.id : "", alarm: a.a });
+      });
+    });
+    g.sort(function (x, y) { return y.t - x.t; });
+    gecmis = g;
+  }
+
+  function ekranGuncelle() {
+    veriOlustur();
+    ustBilgiCiz();
+    if (seciliSekme !== "gecmis") ciz(); else { sekmeleriCiz(); ciz(); }
+    if (veri.hazir) alarmOtomatik();
+    popupGuncelle();
+  }
+
+  function mesajGeldi(konu, mesaj) {
+    var p = konu.split("/"), tur = p.pop(), kod = p.pop();
+    if (!kod) return;
+    if (secilen && kod !== secilen) return;
+    var h = santralHam[kod] || (santralHam[kod] = { d: null, cevrim: true, alis: 0, gecmis: [] });
+    var m = mesaj.toString();
+    try {
+      if (tur === "durum") { h.d = JSON.parse(m); h.alis = Date.now(); sonMesaj = Date.now(); }
+      else if (tur === "baglanti") { h.cevrim = m === "1"; }
+      else if (tur === "gecmis") { h.gecmis = JSON.parse(m) || []; }
+    } catch (e) { return; }
+    ekranGuncelle();
+  }
+
+  function baglan() {
+    if (!window.mqtt || !AY.sunucu) {
+      $("icerik").innerHTML = '<div class="bos">ayarlar.js içinde sunucu bilgisi eksik.</div>';
+      return;
+    }
+    var istemci = mqtt.connect(AY.sunucu, {
+      username: AY.kullanici, password: AY.sifre, reconnectPeriod: 3000, connectTimeout: 10000,
+      clientId: "izleme-" + Math.random().toString(16).slice(2, 10)
+    });
+    istemci.on("connect", function () {
+      mqttBagli = true;
+      istemci.subscribe(ONEK + "/" + (secilen || "+") + "/#");
+      ekranGuncelle();
+    });
+    istemci.on("close", function () { mqttBagli = false; ustBilgiCiz(); });
+    istemci.on("offline", function () { mqttBagli = false; ustBilgiCiz(); });
+    istemci.on("message", mesajGeldi);
+  }
+
+  // Mesaj gelmese de her saniye: "veri eski mi" kontrolü ve saat
+  function durumYukle() {
+    hataSayisi = mqttBagli ? 0 : hataSayisi + 1;
+    sonDegisim = sonMesaj || sonDegisim;
+    if (Object.keys(santralHam).length) ekranGuncelle(); else ustBilgiCiz();
+    setTimeout(durumYukle, 1000);
+  }
+
+  function gecmisYukle() { if (seciliSekme === "gecmis") ciz(); }
+
+  $("sekmeler").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (b) sekmeSec(b.getAttribute("data-k"));
+  });
+
+  sabitMetinler();
+  baglan();
+  setTimeout(durumYukle, 1000);
+  if ("serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(function () {}); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+OKSİJEN SANTRALİ UZAKTAN İZLEME SAYFASI
+=======================================
+Bu klasör, otomasyon tablet ekranının aynısını ESP32 verisiyle gösteren izleme sayfasıdır.
+Klasörün tamamını (resim alt klasörü dahil) bir web sunucusuna koyun, örn. GitHub Pages.
+
+1) ayarlar.js dosyasına EMQX Cloud bilgilerini yazın (sunucu, kullanıcı, şifre).
+2) Telefonda sayfayı açın, menüden "Ana ekrana ekle" deyin: uygulama gibi tam ekran açılır.
+3) Tüm santraller:            https://<adres>/
+   Sadece bir hastane:         https://<adres>/?santral=<kod>   (kod: ESP32 kurulumunda girilen santral kodu)
